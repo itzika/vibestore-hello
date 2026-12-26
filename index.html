@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hello from vibestore.si</title>
+<meta name="description" content="A small demo of what an app in vibestore.si is: it runs inside your browser tab, sealed, with nothing installed.">
+<style>
+  :root { --go: #c8f31d; --ink: #f4f4f1; --dim: #a3a39c; --bg: #0b0b0a; --card: #161614; --line: #2a2a26; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink); overflow: hidden;
+    font: 16px/1.45 ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent; touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  header {
+    position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px;
+    padding: max(14px, env(safe-area-inset-top)) 18px 0; pointer-events: none;
+  }
+  header svg { width: 44px; height: 22px; flex: none; }
+  header b { font-weight: 800; letter-spacing: -0.01em; font-size: 17px; }
+  header span { margin-left: auto; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .hint {
+    position: fixed; left: 0; right: 0; top: 30%; text-align: center; color: var(--dim); font-size: 15px;
+    pointer-events: none; transition: opacity .6s; padding: 0 24px;
+  }
+  .hint.gone { opacity: 0; }
+  .card {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: max(16px, env(safe-area-inset-bottom));
+    width: min(440px, calc(100% - 24px)); background: color-mix(in srgb, var(--card) 92%, transparent);
+    border: 1px solid var(--line); border-radius: 22px; padding: 20px 20px 16px;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 18px 50px rgba(0, 0, 0, .55);
+  }
+  .card small { color: var(--go); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 11.5px; }
+  .card h1 { font-size: clamp(22px, 6vw, 27px); line-height: 1.12; letter-spacing: -0.02em; margin: 6px 0 8px; font-weight: 800; text-wrap: balance; }
+  .card p { margin: 0; color: #cfcfc8; font-size: 15px; min-height: 4.4em; text-wrap: pretty; }
+  .card code { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--go); word-break: break-all; }
+  .row { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  .dots { display: flex; gap: 7px; flex: 1; }
+  .dots i { width: 7px; height: 7px; border-radius: 99px; background: #3a3a35; transition: width .25s, background .25s; }
+  .dots i.on { width: 22px; background: var(--go); }
+  button {
+    font: inherit; font-weight: 800; border: 0; border-radius: 999px; height: 46px; padding: 0 22px; cursor: pointer;
+    background: var(--go); color: #10140a; touch-action: manipulation;
+  }
+  button.quiet { background: #262622; color: var(--ink); padding: 0 16px; }
+  button:active { transform: scale(.97); }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  @media (max-height: 520px) { .card p { min-height: 0; } .hint { top: 22%; } }
+  @media (prefers-reduced-motion: reduce) { .dots i, .hint { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+
+<header>
+  <svg viewBox="150 380 760 250" aria-hidden="true">
+    <circle cx="206" cy="503" r="55.5" fill="#fff"/>
+    <path d="M383 446 512 605 641 446" fill="none" stroke="#fff" stroke-width="81" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M765.3 450.3 857.5 503 765.3 555.7" fill="none" stroke="#c8f31d" stroke-width="53.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <b>vibestore.si</b>
+  <span id="count">0 tiles</span>
+</header>
+
+<p class="hint" id="hint">Tap or drag anywhere to drop app tiles</p>
+
+<main class="card" aria-live="polite">
+  <small id="step">1 of 4</small>
+  <h1 id="title">Hello. This app is running inside your browser tab.</h1>
+  <p id="text">Nothing was installed on your phone or computer. Close the tab and it stops.</p>
+  <div class="row">
+    <div class="dots" id="dots"><i class="on"></i><i></i><i></i><i></i></div>
+    <button type="button" class="quiet" id="back" hidden>Back</button>
+    <button type="button" id="next">Next</button>
+  </div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  // ---------- the four cards ----------
+  const framed = (() => { try { return window.top !== window; } catch { return true; } })();
+  const host = location.hostname;
+  const steps = [
+    { title: "Hello. This app is running inside your browser tab.",
+      text: "Nothing was installed on your phone or computer. Close the tab and it stops." },
+    { title: "It runs sealed off from everything else.",
+      text: framed && host
+        ? "Every app in vibestore.si gets an address of its own. This one is <code>" + host + "</code>, so it can't read the store or your other sites."
+        : "Every app in vibestore.si gets an address of its own, so it can't read the store or your other sites." },
+    { title: "It works offline, and the store says so.",
+      text: "Each app's page shows what it may reach on the internet. This one reaches nothing: everything you see was drawn right here." },
+    { title: "Built something small with AI? It can live here too.",
+      text: "A public GitHub repository with an open-source licence is all it takes. Look for \u201CFor makers\u201D in the store." },
+  ];
+  const $ = (id) => document.getElementById(id);
+  let at = 0;
+  function show(i) {
+    at = Math.max(0, Math.min(steps.length - 1, i));
+    $("step").textContent = (at + 1) + " of " + steps.length;
+    $("title").textContent = steps[at].title;
+    $("text").innerHTML = steps[at].text;
+    [...$("dots").children].forEach((d, n) => d.classList.toggle("on", n === at));
+    $("back").hidden = at === 0;
+    $("next").textContent = at === steps.length - 1 ? "Start over" : "Next";
+  }
+  $("next").addEventListener("click", () => { show(at === steps.length - 1 ? 0 : at + 1); burst(6); });
+  $("back").addEventListener("click", () => show(at - 1));
+
+  // ---------- the toy: app tiles that fall, bounce and stack ----------
+  const cv = $("c"), g = cv.getContext("2d");
+  const TONES = ["#c8f31d", "#5b8cff", "#ff6b81", "#ffb23e", "#3ad6b0", "#b684ff", "#f4f4f1"];
+  const LETTERS = "ABCDEFGHJKLMNPRSTVWXYZ";
+  const MAX = 90;
+  let W = 0, H = 0, dpr = 1, tiles = [], floorY = 0, dragging = false, lastDrop = 0, dropped = 0;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const card = document.querySelector(".card").getBoundingClientRect();
+    floorY = Math.max(120, card.top - 10);
+  }
+  function drop(x, y, kick) {
+    const s = Math.max(34, Math.min(58, W / 8)) * (0.8 + Math.random() * 0.45);
+    tiles.push({
+      x: Math.max(s / 2, Math.min(W - s / 2, x)), y, s, r: (Math.random() - 0.5) * 0.6,
+      vx: (Math.random() - 0.5) * (kick ? 7 : 2.5), vy: kick ? -4 - Math.random() * 4 : 0, vr: (Math.random() - 0.5) * 0.08,
+      tone: TONES[(Math.random() * TONES.length) | 0], ch: LETTERS[(Math.random() * LETTERS.length) | 0], born: performance.now(),
+    });
+    if (tiles.length > MAX) tiles.shift();
+    dropped++;
+    $("count").textContent = dropped + (dropped === 1 ? " tile" : " tiles");
+    $("hint").classList.add("gone");
+  }
+  function burst(n) { for (let i = 0; i < n; i++) drop(W * (0.15 + Math.random() * 0.7), 70 + Math.random() * 40, true); }
+
+  function step() {
+    for (const t of tiles) {
+      t.vy += 0.42; t.x += t.vx; t.y += t.vy; t.r += t.vr; t.vx *= 0.995;
+      const h = t.s / 2;
+      if (t.x < h) { t.x = h; t.vx = Math.abs(t.vx) * 0.6; }
+      if (t.x > W - h) { t.x = W - h; t.vx = -Math.abs(t.vx) * 0.6; }
+      if (t.y > floorY - h) { t.y = floorY - h; t.vy = -Math.abs(t.vy) * 0.38; t.vx *= 0.86; t.vr *= 0.7; if (Math.abs(t.vy) < 0.9) t.vy = 0; }
+    }
+    // tiles push each other apart, so they pile up instead of overlapping
+    for (let i = 0; i < tiles.length; i++) for (let j = i + 1; j < tiles.length; j++) {
+      const a = tiles[i], b = tiles[j], dx = b.x - a.x, dy = b.y - a.y, min = (a.s + b.s) * 0.46;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= min * min || d2 === 0) continue;
+      const d = Math.sqrt(d2), push = (min - d) / 2, nx = dx / d, ny = dy / d;
+      a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+      const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (rel < 0) { const k = rel * 0.55; a.vx += nx * k; a.vy += ny * k; b.vx -= nx * k; b.vy -= ny * k; }
+    }
+  }
+  function tile(t, now) {
+    const pop = Math.min(1, (now - t.born) / 160), s = t.s * (0.6 + 0.4 * pop), h = s / 2, rad = s * 0.24;
+    g.save(); g.translate(t.x, t.y); g.rotate(t.r);
+    g.beginPath();
+    if (g.roundRect) g.roundRect(-h, -h, s, s, rad); else g.rect(-h, -h, s, s);
+    g.fillStyle = t.tone; g.fill();
+    g.save(); g.clip(); g.fillStyle = "rgba(0,0,0,.13)"; g.fillRect(-h, h * 0.2, s, h); g.restore(); // a soft lower half, like the store's tiles
+    g.fillStyle = t.tone === "#f4f4f1" || t.tone === "#c8f31d" || t.tone === "#ffb23e" || t.tone === "#3ad6b0" ? "#10140a" : "#fff";
+    g.font = "800 " + Math.round(s * 0.5) + "px ui-rounded, system-ui, sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(t.ch, 0, s * 0.03);
+    g.restore();
+  }
+  function draw(now) {
+    g.clearRect(0, 0, W, H);
+    // a quiet grid, so the page is never an empty black rectangle
+    g.strokeStyle = "#171715"; g.lineWidth = 1; g.beginPath();
+    for (let x = (W % 44) / 2; x < W; x += 44) { g.moveTo(x, 0); g.lineTo(x, H); }
+    for (let y = 0; y < H; y += 44) { g.moveTo(0, y); g.lineTo(W, y); }
+    g.stroke();
+    for (const t of tiles) tile(t, now);
+  }
+  function frame(now) { step(); draw(now); requestAnimationFrame(frame); }
+
+  const onCard = (e) => e.target instanceof Element && !!e.target.closest(".card");
+  addEventListener("pointerdown", (e) => { if (onCard(e)) return; dragging = true; drop(e.clientX, e.clientY, false); });
+  addEventListener("pointermove", (e) => {
+    if (!dragging || onCard(e)) return;
+    const now = performance.now();
+    if (now - lastDrop > 55) { lastDrop = now; drop(e.clientX, e.clientY, false); }
+  });
+  addEventListener("pointerup", () => { dragging = false; });
+  addEventListener("pointercancel", () => { dragging = false; });
+  addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") show(at + 1);
+    else if (e.key === "ArrowLeft") show(at - 1);
+    else if (e.key === " " && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); burst(4); }
+  });
+  addEventListener("resize", resize);
+
+  resize(); show(0);
+  if (calm) { burst(10); for (let i = 0; i < 240; i++) step(); draw(performance.now()); addEventListener("pointerup", () => { for (let i = 0; i < 200; i++) step(); draw(performance.now()); }); }
+  else { burst(9); requestAnimationFrame(frame); }
+})();
+</script>
+</body>
+</html>
